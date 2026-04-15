@@ -1,0 +1,149 @@
+{
+  "_meta": {
+    "title": "訂單取貨日修改系統 API 規格",
+    "unit": "數位賦能室",
+    "author": "徐健智",
+    "date": "2026-04-15",
+    "source_system": "預購系統 PREM123 訂單查詢",
+    "base_url": "/api/v1",
+    "auth": "Bearer JWT Token (Authorization header)"
+  },
+
+  "endpoints": [
+
+    {
+      "id": "GET_ORDERS",
+      "summary": "取得待取貨訂單列表",
+      "method": "GET",
+      "path": "/prem123/orders",
+      "description": "查詢狀態為「待取貨」的訂單，支援訂單編號及取貨日期區間篩選。來源：預購系統 PREM123 訂單查詢。",
+
+      "request": {
+        "headers": {
+          "Authorization": "Bearer <token>"
+        },
+        "query_params": {
+          "status": {
+            "type": "string",
+            "required": true,
+            "fixed_value": "待取貨",
+            "description": "本系統固定傳入「待取貨」"
+          },
+          "order_id": {
+            "type": "string",
+            "required": false,
+            "description": "訂單編號（模糊搜尋）"
+          },
+          "date_from": {
+            "type": "string",
+            "format": "YYYY-MM-DD",
+            "required": false,
+            "description": "取貨日期區間起始"
+          },
+          "date_to": {
+            "type": "string",
+            "format": "YYYY-MM-DD",
+            "required": false,
+            "description": "取貨日期區間結束"
+          }
+        },
+        "example_url": "/api/v1/prem123/orders?status=待取貨&date_from=2026-04-15&date_to=2026-04-30"
+      },
+
+      "response": {
+        "status_200": {
+          "success": true,
+          "total": 2,
+          "data": [
+            {
+              "order_id": "ORD-20240415-001",
+              "customer_name": "王小明",
+              "product_name": "精品咖啡禮盒",
+              "pickup_date": "2026-04-20",
+              "status": "待取貨"
+            },
+            {
+              "order_id": "ORD-20240415-003",
+              "customer_name": "張大偉",
+              "product_name": "手工餅乾禮盒",
+              "pickup_date": "2026-04-25",
+              "status": "待取貨"
+            }
+          ]
+        },
+        "status_401": {
+          "success": false,
+          "error_code": "UNAUTHORIZED",
+          "message": "請先登入後再操作。"
+        }
+      }
+    },
+
+    {
+      "id": "PATCH_PICKUP_DATE",
+      "summary": "更新訂單取貨日",
+      "method": "PATCH",
+      "path": "/prem123/orders/:order_id/pickup-date",
+      "description": "修改指定訂單的取貨日期。後端須再次驗證日期規則（前端驗證不可信賴）。",
+
+      "request": {
+        "headers": {
+          "Authorization": "Bearer <token>",
+          "Content-Type": "application/json"
+        },
+        "path_params": {
+          "order_id": {
+            "type": "string",
+            "required": true,
+            "example": "ORD-20240415-001"
+          }
+        },
+        "body": {
+          "new_pickup_date": {
+            "type": "string",
+            "format": "YYYY-MM-DD",
+            "required": true,
+            "description": "新取貨日，必須為未來日期且在原取貨日 3 天前"
+          }
+        },
+        "example_body": {
+          "new_pickup_date": "2026-04-25"
+        }
+      },
+
+      "response": {
+        "status_200": {
+          "success": true,
+          "message": "取貨日已成功更新。",
+          "data": {
+            "order_id": "ORD-20240415-001",
+            "original_pickup_date": "2026-04-20",
+            "new_pickup_date": "2026-04-25",
+            "updated_by": "admin01",
+            "updated_at": "2026-04-15T10:30:00+08:00"
+          }
+        },
+        "status_400_past_date": {
+          "success": false,
+          "error_code": "ERR_PAST_DATE",
+          "message": "新日期不可為今天或過去日期，請重新選擇。"
+        },
+        "status_400_too_late": {
+          "success": false,
+          "error_code": "ERR_TOO_LATE",
+          "message": "距原取貨日不足 3 天，無法修改。"
+        },
+        "status_404": {
+          "success": false,
+          "error_code": "ORDER_NOT_FOUND",
+          "message": "找不到指定訂單，請確認訂單編號。"
+        },
+        "status_401": {
+          "success": false,
+          "error_code": "UNAUTHORIZED",
+          "message": "請先登入後再操作。"
+        }
+      }
+    }
+  ]
+}

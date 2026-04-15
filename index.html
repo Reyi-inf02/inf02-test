@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>訂單取貨日修改｜數位賦能室</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* 數位賦能室 | 徐健智 | 2026-04-15 */
+    body { font-family: 'Segoe UI', 'Microsoft JhengHei', sans-serif; background: #F5F6FA; }
+    .toast { transition: opacity 0.4s; }
+    input[type="date"]::-webkit-calendar-picker-indicator { cursor: pointer; }
+    /* 表格欄寬固定，防止內容撐破 */
+    .order-table { table-layout: fixed; width: 100%; }
+  </style>
+</head>
+<body class="min-h-screen bg-gray-50">
+
+  <!-- ── 頁首 ── -->
+  <header class="bg-white border-b border-gray-200 px-6 py-4">
+    <div class="max-w-6xl mx-auto flex items-center justify-between">
+      <div>
+        <h1 class="text-xl font-semibold text-gray-800">訂單取貨日修改</h1>
+        <p class="text-sm text-gray-400 mt-0.5">後台管理系統｜數位賦能室</p>
+      </div>
+      <span class="text-xs text-gray-400" id="current-date"></span>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-6 py-6 space-y-4">
+
+    <!-- ── 成功提示 Toast ── -->
+    <div id="toast"
+         class="toast hidden bg-green-50 border border-green-300 text-green-800 text-sm rounded-lg px-4 py-3">
+      ✓ 取貨日已成功更新，系統資料已同步。
+    </div>
+
+    <!-- ── 搜尋區 ── -->
+    <section class="bg-white rounded-xl border border-gray-200 p-5">
+      <div class="flex flex-wrap gap-3 items-end">
+        <!-- 訂單編號 -->
+        <div class="flex flex-col gap-1 flex-1 min-w-[160px]">
+          <label class="text-xs text-gray-500">訂單編號</label>
+          <input id="s-order" type="text" placeholder="例：ORD-20240415-001"
+                 class="h-9 border border-gray-300 rounded-lg px-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+        </div>
+        <!-- 取貨日起 -->
+        <div class="flex flex-col gap-1 flex-1 min-w-[140px]">
+          <label class="text-xs text-gray-500">取貨日（起）</label>
+          <input id="s-from" type="date"
+                 class="h-9 border border-gray-300 rounded-lg px-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+        </div>
+        <!-- 取貨日迄 -->
+        <div class="flex flex-col gap-1 flex-1 min-w-[140px]">
+          <label class="text-xs text-gray-500">取貨日（迄）</label>
+          <input id="s-to" type="date"
+                 class="h-9 border border-gray-300 rounded-lg px-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+        </div>
+        <button onclick="doSearch()"
+                class="h-9 px-5 bg-blue-700 text-white text-sm rounded-lg hover:bg-blue-800 transition">搜尋</button>
+        <button onclick="resetSearch()"
+                class="h-9 px-4 border border-gray-300 text-sm rounded-lg hover:bg-gray-50 transition">清除</button>
+      </div>
+    </section>
+
+    <!-- ── 統計卡 ── -->
+    <div class="grid grid-cols-3 gap-3">
+      <div class="bg-white rounded-xl border border-gray-200 p-4 text-center">
+        <p class="text-xs text-gray-400 mb-1">搜尋結果筆數</p>
+        <p class="text-2xl font-medium text-gray-800" id="stat-count">5</p>
+      </div>
+      <div class="bg-white rounded-xl border border-gray-200 p-4 text-center">
+        <p class="text-xs text-gray-400 mb-1">今日取貨</p>
+        <p class="text-2xl font-medium text-gray-800" id="stat-today">0</p>
+      </div>
+      <div class="bg-white rounded-xl border border-gray-200 p-4 text-center">
+        <p class="text-xs text-gray-400 mb-1">本週取貨</p>
+        <p class="text-2xl font-medium text-gray-800" id="stat-week">0</p>
+      </div>
+    </div>
+
+    <!-- ── 訂單列表 ── -->
+    <section class="bg-white rounded-xl border border-gray-200 overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-3 border-b border-gray-100">
+        <span class="text-sm font-medium text-gray-700">待取貨訂單列表</span>
+        <span id="result-badge"
+              class="text-xs bg-blue-50 text-blue-700 px-3 py-1 rounded-md">共 5 筆</span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="order-table text-sm">
+          <thead class="bg-gray-50 text-xs text-gray-500 font-medium">
+            <tr>
+              <th class="text-left px-5 py-3 w-[20%]">訂單編號</th>
+              <th class="text-left px-5 py-3 w-[15%]">姓名</th>
+              <th class="text-left px-5 py-3 w-[22%]">商品名稱</th>
+              <th class="text-left px-5 py-3 w-[18%]">原取貨日</th>
+              <th class="text-left px-5 py-3 w-[12%]">狀態</th>
+              <th class="text-left px-5 py-3 w-[13%]">操作</th>
+            </tr>
+          </thead>
+          <tbody id="order-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ── 修改彈窗 (Modal) ── -->
+  <!-- 使用 faux-viewport 方式避免 fixed 定位問題 -->
+  <div id="modal-overlay"
+       class="hidden fixed inset-0 bg-black/40 flex items-center justify-center z-50 px-4">
+    <div class="bg-white rounded-2xl border border-gray-200 p-6 w-full max-w-md shadow-lg">
+      <h2 class="text-lg font-medium text-gray-800 mb-4">修改取貨日期</h2>
+
+      <!-- 訂單資訊摘要 -->
+      <div class="bg-gray-50 rounded-lg p-3 mb-4 text-sm space-y-2">
+        <div class="flex justify-between">
+          <span class="text-gray-400">訂單編號</span>
+          <span class="font-medium text-gray-700" id="m-order-id">—</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-gray-400">姓名</span>
+          <span class="font-medium text-gray-700" id="m-customer">—</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-gray-400">原取貨日</span>
+          <span class="font-medium text-gray-700" id="m-orig-date">—</span>
+        </div>
+      </div>
+
+      <!-- 新日期輸入 -->
+      <div class="mb-4">
+        <label class="text-xs text-gray-500 block mb-1.5">
+          新取貨日期 <span class="text-red-500">*</span>
+        </label>
+        <input id="m-new-date" type="date"
+               oninput="validateDate()"
+               class="w-full h-9 border border-gray-300 rounded-lg px-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
+        <!-- 錯誤提示 -->
+        <p id="err-past"  class="hidden text-xs text-red-600 mt-1.5">新日期不可為今天或過去日期，請重新選擇。</p>
+        <p id="err-late"  class="hidden text-xs text-red-600 mt-1.5">距原取貨日不足 3 天，無法修改。請聯繫主管確認例外處理。</p>
+      </div>
+
+      <!-- 按鈕列 -->
+      <div class="flex gap-2 justify-end">
+        <button onclick="closeModal()"
+                class="h-9 px-4 border border-gray-300 text-sm rounded-lg hover:bg-gray-50 transition">取消</button>
+        <button id="confirm-btn" onclick="confirmChange()"
+                class="h-9 px-5 bg-blue-700 text-white text-sm rounded-lg hover:bg-blue-800 transition disabled:opacity-40 disabled:cursor-not-allowed">確認修改</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── JavaScript 邏輯 ── -->
+  <script>
+    // ── 常數 ──
+    const N_DAYS = 3; // 取貨日前 N 天不得修改（來自業務規則）
+
+    // ── 日期工具 ──
+    const today = new Date(); today.setHours(0,0,0,0);
+    const fmt  = d => d.toISOString().split('T')[0];
+    const disp = s => { const [y,m,d] = s.split('-'); return `${y}/${m}/${d}`; };
+    const addD = (d,n) => { const r = new Date(d); r.setDate(r.getDate()+n); return r; };
+
+    // 更新頁首日期
+    document.getElementById('current-date').textContent =
+      `今日：${today.getFullYear()}/${String(today.getMonth()+1).padStart(2,'0')}/${String(today.getDate()).padStart(2,'0')}`;
+
+    // ── Mock Data（上線後由 fetchPendingOrders() API 取代）──
+    // TODO: IT 工程師請在此串接後端 API 邏輯（預購系統 PREM123 訂單查詢）
+    const ORDERS = [
+      { id:'ORD-20240415-001', customer:'王小明', product:'精品咖啡禮盒', pickup:fmt(addD(today,3)), status:'待取貨' },
+      { id:'ORD-20240415-002', customer:'李美玲', product:'有機茶葉組合', pickup:fmt(addD(today,1)), status:'待取貨' },
+      { id:'ORD-20240415-003', customer:'張大偉', product:'手工餅乾禮盒', pickup:fmt(addD(today,5)), status:'待取貨' },
+      { id:'ORD-20240415-004', customer:'陳雅惠', product:'進口巧克力組', pickup:fmt(addD(today,7)), status:'待取貨' },
+      { id:'ORD-20240415-005', customer:'林志豪', product:'養生堅果禮包', pickup:fmt(addD(today,2)), status:'待取貨' },
+    ];
+
+    let filtered = [...ORDERS];
+    let currentOrder = null;
+
+    // ── 渲染表格 ──
+    function renderTable(data) {
+      const tb = document.getElementById('order-tbody');
+      tb.innerHTML = '';
+      data.forEach(o => {
+        const deadline = addD(new Date(o.pickup), -N_DAYS); deadline.setHours(0,0,0,0);
+        const canEdit  = today < deadline;
+        const tr = document.createElement('tr');
+        tr.className = 'border-b border-gray-100 hover:bg-gray-50 transition';
+        tr.innerHTML = `
+          <td class="px-5 py-3 font-mono text-xs text-gray-600">${o.id}</td>
+          <td class="px-5 py-3 text-gray-700">${o.customer}</td>
+          <td class="px-5 py-3 text-gray-600 text-xs">${o.product}</td>
+          <td class="px-5 py-3 text-gray-700">${disp(o.pickup)}</td>
+          <td class="px-5 py-3">
+            <span class="text-xs bg-green-50 text-green-800 px-2 py-1 rounded-md">${o.status}</span>
+          </td>
+          <td class="px-5 py-3">
+            ${canEdit
+              ? `<button class="text-xs text-blue-700 border border-blue-200 px-3 py-1 rounded-md hover:bg-blue-50 transition"
+                         onclick="openModal('${o.id}')">修改日期</button>`
+              : `<span class="text-xs text-gray-400">已逾期限</span>`}
+          </td>`;
+        tb.appendChild(tr);
+      });
+      // 更新統計
+      document.getElementById('stat-count').textContent = data.length;
+      document.getElementById('result-badge').textContent = `共 ${data.length} 筆`;
+      const todayStr = fmt(today);
+      const weekEnd  = addD(today, 7);
+      document.getElementById('stat-today').textContent = data.filter(o => o.pickup === todayStr).length;
+      document.getElementById('stat-week').textContent  = data.filter(o => {
+        const d = new Date(o.pickup); return d >= today && d <= weekEnd;
+      }).length;
+    }
+
+    // ── 搜尋 ──
+    function doSearch() {
+      const ordNo = document.getElementById('s-order').value.trim().toLowerCase();
+      const from  = document.getElementById('s-from').value;
+      const to    = document.getElementById('s-to').value;
+      filtered = ORDERS.filter(o => {
+        if (ordNo && !o.id.toLowerCase().includes(ordNo)) return false;
+        if (from  && o.pickup < from) return false;
+        if (to    && o.pickup > to)   return false;
+        return true;
+      });
+      renderTable(filtered);
+    }
+
+    function resetSearch() {
+      ['s-order','s-from','s-to'].forEach(id => document.getElementById(id).value = '');
+      filtered = [...ORDERS];
+      renderTable(filtered);
+    }
+
+    // ── 彈窗開關 ──
+    function openModal(id) {
+      currentOrder = ORDERS.find(o => o.id === id);
+      document.getElementById('m-order-id').textContent  = currentOrder.id;
+      document.getElementById('m-customer').textContent  = currentOrder.customer;
+      document.getElementById('m-orig-date').textContent = disp(currentOrder.pickup);
+      document.getElementById('m-new-date').value = '';
+      document.getElementById('m-new-date').min   = fmt(addD(today, 1));
+      ['err-past','err-late'].forEach(id => document.getElementById(id).classList.add('hidden'));
+      document.getElementById('confirm-btn').disabled = false;
+      document.getElementById('modal-overlay').classList.remove('hidden');
+    }
+
+    function closeModal() {
+      document.getElementById('modal-overlay').classList.add('hidden');
+      currentOrder = null;
+    }
+
+    // ── 日期驗證（對應 validatePickupDateChange in script.js）──
+    function validateDate() {
+      const val = document.getElementById('m-new-date').value;
+      ['err-past','err-late'].forEach(id => document.getElementById(id).classList.add('hidden'));
+      document.getElementById('confirm-btn').disabled = false;
+      if (!val) return;
+
+      const newD = new Date(val); newD.setHours(0,0,0,0);
+      // 規則一：不可為今天或過去
+      if (newD <= today) {
+        document.getElementById('err-past').classList.remove('hidden');
+        document.getElementById('confirm-btn').disabled = true;
+        return;
+      }
+      // 規則二：今日必須在原取貨日 N 天前
+      if (currentOrder) {
+        const origD    = new Date(currentOrder.pickup); origD.setHours(0,0,0,0);
+        const deadline = addD(origD, -N_DAYS); deadline.setHours(0,0,0,0);
+        if (today >= deadline) {
+          document.getElementById('err-late').classList.remove('hidden');
+          document.getElementById('confirm-btn').disabled = true;
+        }
+      }
+    }
+
+    // ── 確認修改 ──
+    function confirmChange() {
+      const val = document.getElementById('m-new-date').value;
+      if (!val) return;
+
+      // TODO: IT 工程師請在此串接後端 API 邏輯（updatePickupDate）
+      const idx = ORDERS.findIndex(o => o.id === currentOrder.id);
+      if (idx > -1) ORDERS[idx].pickup = val;
+      closeModal();
+      renderTable(filtered);
+
+      // 顯示成功 Toast
+      const toast = document.getElementById('toast');
+      toast.classList.remove('hidden');
+      setTimeout(() => toast.classList.add('hidden'), 3000);
+    }
+
+    // ── 初始化 ──
+    renderTable(ORDERS);
+  </script>
+</body>
+</html>
